@@ -167,9 +167,8 @@ void PersistencyManager::StoreTrajectories(G4TrajectoryContainer* tc)
     G4ThreeVector final_xyz = trj->GetFinalPosition();
     G4double final_t        = trj->GetFinalTime();
 
-    G4double mass           = trj->GetParticleDefinition()->GetPDGMass();
     G4ThreeVector ini_mom   = trj->GetInitialMomentum();
-    G4double energy         = sqrt(ini_mom.mag2() + mass*mass);
+    G4double kin_energy     = trj->GetInitialKineticEnergy();
     G4ThreeVector final_mom = trj->GetFinalMomentum();
 
     G4String p_name = trj->GetParticleName();
@@ -185,11 +184,11 @@ void PersistencyManager::StoreTrajectories(G4TrajectoryContainer* tc)
     G4int iniv_id = FindStringIDInMap(str_map_, ini_volume, str_counter_);
     G4int finv_id = FindStringIDInMap(str_map_, final_volume, str_counter_);
 
-    G4int creatpr_id = FindStringIDInMap(str_map_, creator_proc, str_counter_);
-    G4int finpr_id   = FindStringIDInMap(str_map_, final_proc, str_counter_);
+    G4int creatpr_id =
+      FindStringIDInMap(str_map_, creator_proc, str_counter_);
+    G4int finpr_id =
+      FindStringIDInMap(str_map_, final_proc, str_counter_);
 
-
-    float kin_energy = energy - mass;
     char primary = 0;
     G4int mother_id = 0;
     if (!trj->GetParentID()) {

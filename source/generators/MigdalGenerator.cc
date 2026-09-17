@@ -8,6 +8,7 @@
 #include <G4Event.hh>
 #include <G4GenericMessenger.hh>
 #include <G4IonTable.hh>
+#include <G4PhysicalConstants.hh>
 #include <G4PrimaryParticle.hh>
 #include <G4PrimaryVertex.hh>
 #include <G4RandomDirection.hh>
@@ -25,6 +26,7 @@ MigdalGenerator::MigdalGenerator():
   geom_(nullptr),
   region_("AD_HOC"),
   xenon_mass_number_(131),
+  recoil_charge_(1.),
   recoil_energy_(25. * keV),
   electron_energy_(5. * keV)
 {
@@ -42,6 +44,11 @@ MigdalGenerator::MigdalGenerator():
     "xenon_mass_number",
     xenon_mass_number_,
     "Mass number of the recoiling xenon isotope.");
+
+  msg_->DeclareProperty(
+    "recoil_charge",
+    recoil_charge_,
+    "Residual xenon-ion charge in units of elementary charge.");
 
   msg_->DeclarePropertyWithUnit(
     "recoil_energy",
@@ -87,6 +94,14 @@ void MigdalGenerator::GeneratePrimaryVertex(G4Event* event)
       "The xenon mass number must be between 124 and 136.");
   }
 
+  if (recoil_charge_ < 0. || recoil_charge_ > 54.) {
+    G4Exception(
+      "[MigdalGenerator]",
+      "GeneratePrimaryVertex()",
+      FatalException,
+      "The xenon recoil charge must be between 0 and 54.");
+  }
+
   if (recoil_energy_ <= 0. || electron_energy_ <= 0.) {
     G4Exception(
       "[MigdalGenerator]",
@@ -118,6 +133,7 @@ void MigdalGenerator::GeneratePrimaryVertex(G4Event* event)
   auto* recoil =
     new G4PrimaryParticle(ion_definition);
 
+  recoil->SetCharge(recoil_charge_ * eplus);
   recoil->SetKineticEnergy(recoil_energy_);
   recoil->SetMomentumDirection(G4RandomDirection());
 

@@ -11,6 +11,7 @@
 #define PMT_SD_H
 
 #include <G4VSensitiveDetector.hh>
+#include <G4TouchableHandle.hh>
 #include "SensorHit.h"
 
 class G4Step;

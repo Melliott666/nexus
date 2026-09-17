@@ -25,6 +25,7 @@ G4Allocator<Trajectory> TrjAllocator;
 
 Trajectory::Trajectory(const G4Track* track):
   G4VTrajectory(), pdef_(0), trackId_(-1), parentId_(-1),
+  initial_kinetic_energy_(0.),
   initial_time_(0.), final_time_(0), length_(0.), edep_(0.),
   record_trjpoints_(true), trjpoints_(0)
 {
@@ -38,6 +39,7 @@ Trajectory::Trajectory(const G4Track* track):
     creator_process_ = track->GetCreatorProcess()->GetProcessName();
 
   initial_momentum_ = track->GetMomentum();
+  initial_kinetic_energy_ = track->GetKineticEnergy();
   initial_position_ = track->GetVertexPosition();
   initial_time_ = track->GetGlobalTime();
   initial_volume_ = track->GetVolume()->GetName();
@@ -59,6 +61,7 @@ Trajectory::Trajectory(const G4Track* track):
 Trajectory::Trajectory(const Trajectory& other): G4VTrajectory()
 {
   pdef_ = other.pdef_;
+  initial_kinetic_energy_ = other.initial_kinetic_energy_;
 }
 
 

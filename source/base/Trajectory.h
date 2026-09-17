@@ -62,6 +62,7 @@ namespace nexus {
 
     // Return initial three-momentum
     G4ThreeVector GetInitialMomentum() const;
+    G4double GetInitialKineticEnergy() const;
     // Return initial position (creation vertex)
     // in global coordinates
     G4ThreeVector GetInitialPosition() const;
@@ -122,6 +123,7 @@ namespace nexus {
     G4int parentId_;  ///< Identification number of the parent particle
 
     G4ThreeVector initial_momentum_;
+    G4double initial_kinetic_energy_;
     G4ThreeVector final_momentum_;
 
     G4ThreeVector initial_position_;
@@ -175,6 +177,8 @@ inline G4VTrajectoryPoint* nexus::Trajectory::GetPoint(G4int i) const
 inline G4ThreeVector nexus::Trajectory::GetInitialMomentum() const
 { return initial_momentum_; }
 
+inline G4double nexus::Trajectory::GetInitialKineticEnergy() const
+{ return initial_kinetic_energy_; }
 inline G4int nexus::Trajectory::GetTrackID() const
 { return trackId_; }
 

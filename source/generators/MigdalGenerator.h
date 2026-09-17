@@ -25,6 +25,7 @@ private:
 
   G4String region_;
   G4int xenon_mass_number_;
+  G4double recoil_charge_;
   G4double recoil_energy_;
   G4double electron_energy_;
 };
