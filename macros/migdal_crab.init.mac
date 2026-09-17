@@ -1,0 +1,11 @@
+/control/execute macros/physics/DefaultPhysicsList.mac
+
+/nexus/RegisterGeometry CRAB0
+/nexus/RegisterGenerator MigdalGenerator
+/nexus/RegisterPersistencyManager PersistencyManager
+
+/nexus/RegisterRunAction DefaultRunAction
+/nexus/RegisterEventAction DefaultEventAction
+/nexus/RegisterTrackingAction DefaultTrackingAction
+
+/nexus/RegisterMacro macros/migdal_crab.config.mac

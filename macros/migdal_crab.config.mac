@@ -1,0 +1,41 @@
+##### OUTPUT DETAIL #####
+/run/verbose 0
+/event/verbose 0
+/tracking/verbose 0
+/process/em/verbose 0
+
+##### RANDOM SEED #####
+/nexus/random_seed 20260917
+
+##### KING CRAB GEOMETRY #####
+/Geometry/CRAB0/DetChamberD 16.4 cm
+/Geometry/CRAB0/DetChamberL 43.18 cm
+/Geometry/CRAB0/DetActiveD 8.6 cm
+/Geometry/CRAB0/DetActiveL 21.26 cm
+/Geometry/CRAB0/GasPressure 10 bar
+
+/Geometry/CRAB0/SimpleField true
+/Geometry/CRAB0/fieldDrift 438.0
+/Geometry/CRAB0/fieldEL 7857.14
+/Geometry/CRAB0/ShiftDetectors false
+/Geometry/CRAB0/SteelReflect true
+/Geometry/CRAB0/useSimpleGeometry false
+
+##### SHARED MIGDAL VERTEX #####
+/Geometry/CRAB0/specific_vertex 0 0 0 mm
+
+##### TOY MIGDAL EVENT #####
+/Generator/Migdal/region AD_HOC
+/Generator/Migdal/xenon_mass_number 131
+/Generator/Migdal/recoil_energy 25 keV
+/Generator/Migdal/electron_energy 5 keV
+
+##### PRELIMINARY PHYSICS #####
+/PhysicsList/Nexus/clustering false
+/PhysicsList/Nexus/drift false
+/PhysicsList/Nexus/electroluminescence false
+/PhysicsList/Nexus/fastsim false
+
+##### OUTPUT FILE #####
+/nexus/persistency/output_file migdal-toy.next
+/nexus/persistency/event_type run
