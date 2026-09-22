@@ -24,12 +24,12 @@
 ##### SHARED MIGDAL VERTEX #####
 /Geometry/CRAB0/specific_vertex 0 0 0 mm
 
-##### TOY MIGDAL EVENT #####
+##### CONDITIONAL MIGDAL EVENT SAMPLE #####
 /Generator/Migdal/region AD_HOC
 /Generator/Migdal/xenon_mass_number 131
 /Generator/Migdal/recoil_charge 1
-/Generator/Migdal/recoil_energy 25 keV
-/Generator/Migdal/electron_energy 5 keV
+/Generator/Migdal/sample_file data/migdal/migdal-xe131-conditional-samples.csv
+/Generator/Migdal/include_binding_energy true
 
 ##### PRELIMINARY PHYSICS #####
 /PhysicsList/Nexus/clustering false
@@ -38,7 +38,7 @@
 /PhysicsList/Nexus/fastsim false
 
 ##### OUTPUT FILE #####
-/nexus/persistency/output_file migdal-toy.next
+/nexus/persistency/output_file migdal-sampled.next
 /nexus/persistency/event_type run
 
 /process/eLoss/fluct true
