@@ -65,13 +65,22 @@ namespace opticalprops {
     for (int i=0; i<ri_entries; i++) {
       rIndex.push_back(seq.RefractiveIndex(hc_/ri_energy[i]));
     }
-    ri_energy.push_back(optPhotMaxE_);          // This sets the refractive index between optPhotFusedSilicaMaxE_ and
-    rIndex.push_back(rIndex[rIndex.size()-1]);  // optPhotMaxE_ to the value obtained at optPhotFusedSilicaMaxE_
+
+    // The rindex is not defined for sapphire beyond optPhotFusedSilicaMaxE_ = 10.7 eV
+    // Measurements https://link.springer.com/article/10.1134/S0020441206030195 imply
+    // that the transmission goes to zero for energies higher than this (>120 nm)
+    // We set n to be an arbitarily high value of 10 so the value is
+    // implemented in the simulation (transmission goes to zero)
+    for (G4double e : {optPhotFusedSilicaMaxE_, optPhotMaxE_}) {
+      ri_energy.push_back(e);
+      rIndex.push_back(10);
+    }
 
     // for (unsigned int i=0; i<ri_energy.size(); i++) {
     // G4cout << "* FusedSilica rIndex:  " << std::setw(5) << ri_energy[i]/eV
     //       << " eV -> " << rIndex[i] << G4endl;
     // }
+
     mpt->AddProperty("RINDEX", ri_energy, rIndex);
 
     // ABSORPTION LENGTH
@@ -431,14 +440,22 @@ namespace opticalprops {
     for (int i=0; i<ri_entries; i++) {
       rIndex.push_back(seq.RefractiveIndex(hc_/ri_energy[i]));
     }
-    // This sets the refractive index between optPhotSapphireMaxE_ and
-    // optPhotMaxE_ to the value obtained at optPhotSapphireMaxE_
-    ri_energy.push_back(optPhotMaxE_);
-    rIndex.push_back(rIndex[rIndex.size()-1]);
+
+    // The rindex is not defined for sapphire beyond optPhotSapphireMaxE_ = 10.3 eV
+    // Measurements https://link.springer.com/article/10.1134/S0020441206030195 imply
+    // that the transmission goes to zero for energies higher than this (>120 nm)
+    // We set n to be an arbitarily high value of 10 so the value is
+    // implemented in the simulation (transmission goes to zero)
+    for (G4double e : {optPhotSapphireMaxE_, optPhotMaxE_}) {
+      ri_energy.push_back(e);
+      rIndex.push_back(10);
+    }
+
     // for (unsigned int i=0; i<ri_energy.size(); i++) {
     //   G4cout << "* Sapphire rIndex:  " << std::setw(5)
     //          << ri_energy[i]/eV << " eV -> " << rIndex[i] << G4endl;
     // }
+
     mpt->AddProperty("RINDEX", ri_energy, rIndex);
 
     // ABSORPTION LENGTH
@@ -476,7 +493,7 @@ G4MaterialPropertiesTable* CaF2()
 
     // REFRACTIVE INDEX
     G4double um2 = micrometer*micrometer;
-    G4double B[3] = {.05675888, 0.4710914, 3.8484723};
+    G4double B[3] = {.5675888, 0.4710914, 3.8484723};
     G4double C[3] = {0.0025264299876 * um2, 0.0100783328028 * um2, 1200.55597292 * um2};
     SellmeierEquation seq(B, C);
 
@@ -985,11 +1002,15 @@ G4MaterialPropertiesTable* CaF2()
     //  400. * nm,     noAbsLength_   // 100 nm
     //};
 
-    // WLS ABSORPTION LENGTH (Version NoSecWLS)
-    // The NoSecWLS is forced by setting the WLS_absLength to noAbsLength_
-    // for wavelengths higher than 380 nm where the WLS emission spectrum starts.
+    // WLS ABSORPTION LENGTH
+    // A former version only included data up to 380 nm, which intentionally
+    // avoided secondary absorption. Original comment:
+    //     The NoSecWLS is forced by setting the WLS_absLength to noAbsLength_
+    //     for wavelengths higher than 380 nm where the WLS emission spectrum starts.
     std::vector<G4double> WLS_abs_energy = {
       optPhotMinE_,
+      hc_ / (460. * nm),  hc_ / (440. * nm), hc_ / (420. * nm),
+      hc_ / (410. * nm),  hc_ / (400. * nm), hc_ / (390. * nm),
       hc_ / (380. * nm),  hc_ / (370. * nm), hc_ / (360. * nm),
       hc_ / (330. * nm),  hc_ / (320. * nm), hc_ / (310. * nm),
       hc_ / (300. * nm),  hc_ / (270. * nm), hc_ / (250. * nm),
@@ -999,8 +1020,10 @@ G4MaterialPropertiesTable* CaF2()
     };
 
     std::vector<G4double> WLS_absLength = {
-      noAbsLength_,                 // ~6200 nm
-      noAbsLength_, 50. * nm, 30. * nm, // 380, 370, 360 nm
+      noAbsLength_,                     // ~6200 nm
+      noAbsLength_, 1 * mm, 10. * um,   // 460, 440, 420 nm
+      4 * um, 1.5 * um, 800. * nm,      // 410, 400, 390 nm
+      300 * nm, 50. * nm, 30. * nm,     // 380, 370, 360 nm
       30. * nm, 50. * nm, 80. * nm,     // 330, 320, 310 nm
       100. * nm, 100. * nm, 400. * nm,  // 300, 270, 250 nm
       400. * nm, 350. * nm, 250. * nm,  // 230, 210, 190 nm

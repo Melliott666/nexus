@@ -481,12 +481,16 @@ namespace nexus{
         // Needle
         // ------------------------
 
-        G4double needle_diam = 0.7mm;
-        G4double needle_length = 2.54cm;
-        G4double needle_xpos = 13.97cm;
-        G4Tubs needle_solid = new G4Tubs("NEEDLE", 0, needle_diam/2.0, needle_length/2.0, 0, twopi);
-        G4LogicalVolume* needle_logic  = new G4LogicalVolume(needle_solid, Steel, "NEEDLE_BODY");
-        G4VPhysicalVolume* needle_phys = new G4PVPlacement(0,G4ThreeVector(needle_xpos/2, 0., z_cathode_ring-needle_length/4), needle_logic, "NEEDLE_BODY", gas_logic, false, 0, true);
+                G4double needle_diam   = 0.7 * mm;
+        G4double needle_length = 2.54 * cm;
+        G4double needle_xpos   = 13.97 * cm;
+
+        G4Tubs* needle_solid =
+          new G4Tubs("NEEDLE", 0., needle_diam / 2.,
+                     needle_length / 2., 0., twopi);
+
+        G4LogicalVolume* needle_logic =
+          new G4LogicalVolume(needle_solid, Steel, "NEEDLE_BODY");
 
 
 
