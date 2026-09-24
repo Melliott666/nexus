@@ -1,0 +1,38 @@
+## Shared bare-sky cosmogenic-muon and direct-light configuration.
+
+# Guan--Gaisser spectrum, with trajectories conditioned to cross the active
+# cathode-to-EL cylinder. Global -y is vertically downward and the cylinder
+# axis is global z.
+/Generator/CosmogenicMuon/min_energy 10 MeV
+/Generator/CosmogenicMuon/max_energy 100 TeV
+/Generator/CosmogenicMuon/positive_fraction 0.56
+/Generator/CosmogenicMuon/target_radius 160 mm
+/Generator/CosmogenicMuon/target_length 841.688 mm
+/Generator/CosmogenicMuon/target_center 0 0 424.474 mm
+/Generator/CosmogenicMuon/generation_distance 800 mm
+/Generator/CosmogenicMuon/paired_event_seeds true
+/Generator/CosmogenicMuon/base_seed 410000
+
+/Geometry/KingCRAB/gastype xenon
+/Geometry/KingCRAB/gas_pressure 5 bar
+/Geometry/KingCRAB/max_step_size 2 mm
+/Geometry/KingCRAB/direct_light_search false
+/Geometry/KingCRAB/sc_yield 25510 1/MeV
+
+/PhysicsList/Nexus/clustering           true
+/PhysicsList/Nexus/drift                true
+/PhysicsList/Nexus/electroluminescence  true
+
+# Record optical-photon boundary steps through the physical periscope.
+/Actions/SaveAllSteppingAction/select_particle opticalphoton
+/Actions/SaveAllSteppingAction/select_volume MIRROR
+/Actions/SaveAllSteppingAction/select_volume MIRROR2
+/Actions/SaveAllSteppingAction/select_volume FS_LENS
+/Actions/SaveAllSteppingAction/select_volume FS_LENS2
+/Actions/SaveAllSteppingAction/select_volume Image-Intensifier-FS-Lens
+/Actions/SaveAllSteppingAction/select_volume FOCAL_SCAN
+/Actions/SaveAllSteppingAction/select_volume II_PHOTOCATHODE_SCORE
+/Actions/SaveAllSteppingAction/kill_after_selection false
+
+/nexus/persistency/start_id 0
+/nexus/persistency/save_particles true

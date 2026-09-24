@@ -1,0 +1,30 @@
+## ----------------------------------------------------------------------------
+## nexus | KingCRAB_AlphaGen.init.mac
+##
+## Initialization macro to generate alphas in KingCRAB
+##
+## The NEXT Collaboration
+## ----------------------------------------------------------------------------
+
+
+/PhysicsList/RegisterPhysics G4EmStandardPhysics_option4
+/PhysicsList/RegisterPhysics G4DecayPhysics
+/PhysicsList/RegisterPhysics G4RadioactiveDecayPhysics
+/PhysicsList/RegisterPhysics NexusPhysics
+/PhysicsList/RegisterPhysics G4StepLimiterPhysics
+/PhysicsList/RegisterPhysics G4OpticalPhysics
+
+/nexus/RegisterGeometry KingCRAB
+
+/nexus/RegisterGenerator SingleParticleGenerator
+
+/nexus/RegisterPersistencyManager PersistencyManager
+
+/nexus/RegisterRunAction DefaultRunAction
+# Do not retain every optical-photon trajectory. The filtered stepping action
+# stores only photons that reach the image intensifier, avoiding the enormous
+# memory and HDF5 cost of OpticalTrackingAction.
+/nexus/RegisterTrackingAction DefaultTrackingAction
+/nexus/RegisterSteppingAction SaveAllSteppingAction
+
+/nexus/RegisterMacro macros/KingCRAB_AlphaGen.config.mac

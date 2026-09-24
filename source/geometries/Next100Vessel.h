@@ -67,6 +67,8 @@ namespace nexus {
 
     // Type of gas being used
     G4String gas_;
+    // Xenon type to mix with helium in XeHe gas.
+    G4String xe_he_type_;
     G4int helium_mass_num_;
     G4double xe_perc_;
 
@@ -89,6 +91,7 @@ namespace nexus {
     CylinderPointSampler* energy_flange_gen_;
     SpherePointSampler* th_port_gen_;
     CylinderPointSampler* th_white_port_gen_;
+    CylinderPointSampler* feedthrough_gen_;
 
     G4double perc_endcap_vol_;
     G4double perc_ep_flange_vol_;

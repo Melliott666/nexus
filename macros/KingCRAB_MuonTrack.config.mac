@@ -1,0 +1,45 @@
+# VERBOSITY
+/run/verbose 0
+/event/verbose 0
+/tracking/verbose 0
+/process/em/verbose 0
+
+# TRANSVERSE TRACK
+# A 1 GeV mu- is approximately minimum-ionizing. Keep every track in the x-y
+# plane, but vary its azimuth uniformly by +/- 5 degrees around the original
+# atan2(0.6, 1) = 0.5404 rad direction.
+/Generator/SingleParticle/particle mu-
+/Generator/SingleParticle/min_energy 1 GeV
+/Generator/SingleParticle/max_energy 1 GeV
+/Generator/SingleParticle/region AD_HOC
+/Generator/SingleParticle/min_costheta 0
+/Generator/SingleParticle/max_costheta 0
+/Generator/SingleParticle/min_phi 0.4531
+/Generator/SingleParticle/max_phi 0.6277
+
+# PHYSICS
+/PhysicsList/Nexus/clustering           true
+/PhysicsList/Nexus/drift                true
+/PhysicsList/Nexus/electroluminescence  true
+
+# GEOMETRY
+/Geometry/KingCRAB/gas_pressure 5 bar
+/Geometry/KingCRAB/max_step_size 2 mm
+/Geometry/KingCRAB/specific_vertex_ -130 -78 400 mm
+/Geometry/KingCRAB/EL_field_intensity 900 kV/m
+
+# OPTICAL AND CHARGE DIAGNOSTICS
+/Actions/SaveAllSteppingAction/select_particle opticalphoton
+/Actions/SaveAllSteppingAction/select_volume FOCAL_SCAN
+/Actions/SaveAllSteppingAction/select_volume FS_LENS
+/Actions/SaveAllSteppingAction/select_volume Image-Intensifier-FS-Lens
+/Actions/SaveAllSteppingAction/select_volume MIRROR
+/Actions/SaveAllSteppingAction/kill_after_selection false
+
+# PERSISTENCY
+/nexus/random_seed 19
+/nexus/persistency/start_id 0
+/nexus/persistency/output_file KingCRAB_MuonTrack_ThreeStage
+# DefaultTrackingAction keeps this table compact by excluding optical photons
+# and ionization electrons; it retains the primary muon and physical secondaries.
+/nexus/persistency/save_particles true

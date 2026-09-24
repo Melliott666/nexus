@@ -73,6 +73,7 @@ namespace nexus {
     // Visibility
     visibility_(0),
     gas_("enrichedXe"),
+    xe_he_type_("naturalXe"),
     helium_mass_num_(4),
     xe_perc_(100.),
     th_source_("no_source"),
@@ -104,6 +105,10 @@ namespace nexus {
     msg_->DeclareProperty("gas", gas_, "Gas being used");
     msg_->DeclareProperty("XePercentage", xe_perc_, "Percentage of xenon used in mixtures");
     msg_->DeclareProperty("helium_A", helium_mass_num_, "Mass number for helium used, 3 or 4");
+    G4GenericMessenger::Command& xe_he_type_cmd =
+      msg_->DeclareProperty("XeHeXenonType", xe_he_type_,
+                            "Xenon type used in XeHe mixtures.");
+    xe_he_type_cmd.SetCandidates("naturalXe enrichedXe depletedXe");
 
     G4GenericMessenger::Command& pressure_cmd =
       msg_->DeclareProperty("pressure", pressure_, "Xenon pressure");
@@ -341,17 +346,25 @@ namespace nexus {
       vessel_gas_mat =  materials::GXeDepleted(pressure_, temperature_);
     } else if  (gas_ == "XeHe") {
       vessel_gas_mat = materials::GXeHe(pressure_, 300. * kelvin,
-					    xe_perc_, helium_mass_num_);
+					    xe_perc_, helium_mass_num_, xe_he_type_);
+    } else if  (gas_ == "GAr") {
+      vessel_gas_mat = materials::GAr(pressure_, temperature_);
     } else {
       G4Exception("[Next100Vessel]", "Construct()", FatalException,
 		  "Unknown kind of xenon, valid options are: "
-                  "natural, enriched, depleted, or XeHe.");
+                  "naturalXe, enrichedXe, depletedXe, GAr, or XeHe.");
     }
 
+    // Gas Properties
+    if (gas_ == "GAr"){
+      vessel_gas_mat->SetMaterialPropertiesTable(opticalprops::GAr(sc_yield_, e_lifetime_));
+    }
+    else {
     vessel_gas_mat->SetMaterialPropertiesTable(opticalprops::GXe(pressure_,
                                                                  temperature_,
                                                                  sc_yield_,
                                                                  e_lifetime_));
+    }
 
     G4LogicalVolume* vessel_gas_logic =
       new G4LogicalVolume(vessel_gas_final_solid, vessel_gas_mat, "VESSEL_GAS");
@@ -463,6 +476,15 @@ namespace nexus {
     energy_flange_gen_ =
       new CylinderPointSampler(ep_int_flange_in_rad, flange_out_rad, flange_ep_length/2.,
                                0., 360.*deg, 0, energy_flange_pos);
+
+    // Feedthrough generator, NOTE: generator just added without geometry 
+    G4double ft_radius = 36 *mm; 
+    G4double ft_length = 73.3 *mm; 
+                           
+    G4ThreeVector ft_pos(0.0 *mm, 750.0 *mm, (port_z_1b_-111.6)*mm);
+                          
+    feedthrough_gen_ = new CylinderPointSampler(0.*mm, ft_radius, ft_length/2., 
+      0.*deg, 360.*deg, nullptr, ft_pos);
 
     // Calculating some prob
     G4UnionSolid* ep_int_flange_solid =
@@ -602,6 +624,10 @@ namespace nexus {
 
       G4ThreeVector translate (-source_x, source_y, port_z_2b_);
       vertex = vertex + translate;
+    }
+
+    else if (region == "FEEDTHROUGH") {  
+      vertex = feedthrough_gen_->GenerateVertex(VOLUME);
     }
 
     else {
