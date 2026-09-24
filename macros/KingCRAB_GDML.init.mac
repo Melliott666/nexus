@@ -1,0 +1,16 @@
+## Initialize KingCRAB and export its constructed geometry to GDML.
+
+/PhysicsList/RegisterPhysics G4EmStandardPhysics_option4
+/PhysicsList/RegisterPhysics G4DecayPhysics
+/PhysicsList/RegisterPhysics G4RadioactiveDecayPhysics
+/PhysicsList/RegisterPhysics NexusPhysics
+/PhysicsList/RegisterPhysics G4StepLimiterPhysics
+/PhysicsList/RegisterPhysics G4OpticalPhysics
+
+/nexus/RegisterGeometry KingCRAB
+/nexus/RegisterGenerator ScintillationGenerator
+/nexus/RegisterPersistencyManager PersistencyManager
+/nexus/RegisterRunAction GeometryExportRunAction
+/nexus/RegisterTrackingAction OpticalTrackingAction
+
+/nexus/RegisterMacro macros/KingCRAB_GDML.config.mac
