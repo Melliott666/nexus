@@ -1,0 +1,43 @@
+## LOCAL 2026-11-10: dark run (no fields), Pb-210 needle (7.62 cm rod) on the 17th ring above the EL plane (needle_ring 16, z = 447.565 mm), source at the tip via region NEEDLE_TIP
+## KingCRAB_Pb210Needle.config.mac  (local study, 2026-11-10)
+## Pb-210 ion at rest on the inner face of field ring 0 (r = 210 mm, phi = 0, z = 63.565 mm global),
+## 0.01 mm inside the gas. decay_at_time_zero makes the 22-yr parent decay at t=0 (Geant4 11.2 otherwise
+## skips nuclides with lifetime > 1 yr); Bi-210 and Po-210 then decay with their natural lifetimes.
+## S1 only: nexus clustering/drift/EL off, fields off. Records optical photons entering the photocathode
+## score volume (each killed there, so counted once).
+/run/verbose 0
+/event/verbose 0
+/tracking/verbose 0
+/process/em/verbose 0
+/process/had/verbose 0
+/Generator/IonGenerator/region NEEDLE_TIP
+/Generator/IonGenerator/atomic_number 82
+/Generator/IonGenerator/mass_number 210
+/Generator/IonGenerator/energy_level 0 MeV
+/Generator/IonGenerator/decay_at_time_zero true
+/Geometry/KingCRAB/gastype xenon
+/Geometry/KingCRAB/gas_pressure 5 bar
+/Geometry/KingCRAB/max_step_size 0.5 mm
+/Geometry/KingCRAB/fix_touching_volumes true
+/Geometry/KingCRAB/needle_length 76.2 mm
+/Geometry/KingCRAB/needle_radius 0.5 mm
+/Geometry/KingCRAB/needle_ring 16
+/Geometry/KingCRAB/needle_phi 0 deg
+/Geometry/KingCRAB/el_region_sd true
+/Geometry/KingCRAB/drift_field_on false
+/Geometry/KingCRAB/el_field_on false
+/Geometry/KingCRAB/EL_field_intensity 0 kV/cm
+/PhysicsList/Nexus/clustering           false
+/PhysicsList/Nexus/drift                false
+/PhysicsList/Nexus/electroluminescence  false
+/nexus/random_seed            2026111711
+/nexus/persistency/start_id   0
+/nexus/persistency/output_file DarkNeedleTip_17thring_optical_2k
+/nexus/persistency/save_particles true
+/Actions/SaveAllSteppingAction/select_particle opticalphoton
+/Actions/SaveAllSteppingAction/select_volume EL_MESH_GATE_T90
+/Actions/SaveAllSteppingAction/select_volume EL_GAP
+/Actions/SaveAllSteppingAction/select_volume EL_MESH_ANODE_T90
+/Actions/SaveAllSteppingAction/select_volume EL_RING
+/Actions/SaveAllSteppingAction/select_volume ANODE_RING
+/Actions/SaveAllSteppingAction/kill_after_selection true

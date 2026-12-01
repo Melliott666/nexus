@@ -1,0 +1,4 @@
+## Executed after /run/initialize (the rdm messenger exists only then).
+## Geant4 11.2 kills any decay whose SAMPLED global time exceeds this threshold (default 1 year);
+## Po-210 (mean life 200 d) would lose ~16% of its alphas. Disable the cut.
+/process/had/rdm/thresholdForVeryLongDecayTime 1.0e+60 year

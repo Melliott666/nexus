@@ -1,0 +1,16 @@
+## KingCRAB_Pb210Needle.init.mac  (local study, 2026-11-10)
+## Full Pb-210 -> Bi-210 -> Po-210 chain from a needle on field ring 0. S1 only.
+/PhysicsList/RegisterPhysics G4EmStandardPhysics_option4
+/PhysicsList/RegisterPhysics G4DecayPhysics
+/PhysicsList/RegisterPhysics G4RadioactiveDecayPhysics
+/PhysicsList/RegisterPhysics NexusPhysics
+/PhysicsList/RegisterPhysics G4StepLimiterPhysics
+/PhysicsList/RegisterPhysics G4OpticalPhysics
+/nexus/RegisterGeometry KingCRAB
+/nexus/RegisterGenerator IonGenerator
+/nexus/RegisterPersistencyManager PersistencyManager
+/nexus/RegisterRunAction DefaultRunAction
+/nexus/RegisterTrackingAction DefaultTrackingAction
+/nexus/RegisterSteppingAction SaveAllSteppingAction
+/nexus/RegisterMacro macros/DarkNeedleTip_17thring_particles_100k.config.mac
+/nexus/RegisterDelayedMacro macros/DarkNoOptical.delayed.mac

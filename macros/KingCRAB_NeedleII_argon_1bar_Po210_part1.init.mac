@@ -1,0 +1,23 @@
+## ----------------------------------------------------------------------------
+## KingCRAB_NeedleII.init.mac  (local study, 2026-11-16)
+## Pb-210 needle source, II (periscope) configuration. Settings: KingCRAB_NeedleII_argon_1bar_Po210_part1.config.mac
+## ----------------------------------------------------------------------------
+
+/PhysicsList/RegisterPhysics G4EmStandardPhysics_option4
+/PhysicsList/RegisterPhysics G4DecayPhysics
+/PhysicsList/RegisterPhysics G4RadioactiveDecayPhysics
+/PhysicsList/RegisterPhysics NexusPhysics
+/PhysicsList/RegisterPhysics G4StepLimiterPhysics
+/PhysicsList/RegisterPhysics G4OpticalPhysics
+
+/nexus/RegisterGeometry KingCRAB
+/nexus/RegisterGenerator IonGenerator
+/nexus/RegisterPersistencyManager PersistencyManager
+
+/nexus/RegisterRunAction DefaultRunAction
+/nexus/RegisterTrackingAction DefaultTrackingAction
+/nexus/RegisterSteppingAction SaveAllSteppingAction
+
+/nexus/RegisterMacro macros/KingCRAB_NeedleII_argon_1bar_Po210_part1.config.mac
+## Geant4 11.2 otherwise drops decays sampled > 1 yr after t=0 (would lose ~16% of Po-210 alphas)
+/nexus/RegisterDelayedMacro macros/KingCRAB_Pb210Needle.delayed.mac

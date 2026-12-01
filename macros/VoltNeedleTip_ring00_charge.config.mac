@@ -1,0 +1,39 @@
+## LOCAL 2026-11-10: needle tip, VOLTAGES ON: drift field on; EL off, counts ie- entering EL_GAP
+## KingCRAB_Pb210Needle.config.mac  (local study, 2026-11-10)
+## Pb-210 ion at rest on the inner face of field ring 0 (r = 210 mm, phi = 0, z = 63.565 mm global),
+## 0.01 mm inside the gas. decay_at_time_zero makes the 22-yr parent decay at t=0 (Geant4 11.2 otherwise
+## skips nuclides with lifetime > 1 yr); Bi-210 and Po-210 then decay with their natural lifetimes.
+## S1 only: nexus clustering/drift/EL off, fields off. Records optical photons entering the photocathode
+## score volume (each killed there, so counted once).
+/run/verbose 0
+/event/verbose 0
+/tracking/verbose 0
+/process/em/verbose 0
+/process/had/verbose 0
+/Generator/IonGenerator/region AD_HOC
+/Generator/IonGenerator/atomic_number 82
+/Generator/IonGenerator/mass_number 210
+/Generator/IonGenerator/energy_level 0 MeV
+/Generator/IonGenerator/decay_at_time_zero true
+/Geometry/KingCRAB/specific_vertex_ 133.79 0 63.565 mm
+/Geometry/KingCRAB/gastype xenon
+/Geometry/KingCRAB/gas_pressure 5 bar
+/Geometry/KingCRAB/max_step_size 0.5 mm
+/Geometry/KingCRAB/fix_touching_volumes true
+/Geometry/KingCRAB/needle_length 76.2 mm
+/Geometry/KingCRAB/needle_radius 0.5 mm
+/Geometry/KingCRAB/needle_ring 0
+/Geometry/KingCRAB/needle_phi 0 deg
+/Geometry/KingCRAB/drift_field_on true
+/Geometry/KingCRAB/el_field_on false
+/Geometry/KingCRAB/EL_field_intensity 0 kV/cm
+/PhysicsList/Nexus/clustering           true
+/PhysicsList/Nexus/drift                true
+/PhysicsList/Nexus/electroluminescence  false
+/nexus/random_seed            2026111500
+/nexus/persistency/start_id   0
+/nexus/persistency/output_file VoltNeedleTip_ring00_charge
+/nexus/persistency/save_particles true
+/Actions/SaveAllSteppingAction/select_particle ie-
+/Actions/SaveAllSteppingAction/select_volume EL_GAP
+/Actions/SaveAllSteppingAction/kill_after_selection true

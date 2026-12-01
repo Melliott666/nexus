@@ -1,0 +1,49 @@
+# ----------------------------------------------------------------------------
+# KingCRAB_NeedleII.config.mac  (local study, 2026-11-16)
+# Po-210 at the needle tip (alpha at t=0), II (periscope) configuration.
+# The needle itself (127 mm, 0.7 mm diameter, field-ring index 16, phi 0) is
+# hard-coded in KingCRAB.cc; only per-run settings live in this macro.
+# Fields are set exactly as in KingCRAB_AlphaGen.config.mac.
+# ----------------------------------------------------------------------------
+
+# VERBOSITY
+/run/verbose 0
+/event/verbose 0
+/run/printProgress 1
+/tracking/verbose 0
+/process/em/verbose 0
+/process/had/verbose 0
+
+# GENERATION: Po-210 nucleus 10 um beyond the needle tip; it decays at t = 0
+# (alpha at t = 0, so hit times are exact).
+/Generator/IonGenerator/region NEEDLE_TIP
+/Generator/IonGenerator/atomic_number 84
+/Generator/IonGenerator/mass_number 210
+/Generator/IonGenerator/energy_level 0 MeV
+/Generator/IonGenerator/decay_at_time_zero true
+
+# Nexus Physics List (as KingCRAB_AlphaGen)
+/PhysicsList/Nexus/clustering           true
+/PhysicsList/Nexus/drift                true
+/PhysicsList/Nexus/electroluminescence  true
+
+# GEOMETRY (per-run settings only)
+/Geometry/KingCRAB/gastype xenon
+/Geometry/KingCRAB/gas_pressure 1 bar
+/Geometry/KingCRAB/max_step_size 0.5 mm
+/Geometry/KingCRAB/EL_field_intensity 900 kV/m
+
+# PERISCOPE MODE: lens 1, mirrors 1+2 (+baffles), lens 2; photons scored on the II photocathode plane.
+# Photons are recorded on II_PHOTOCATHODE_SCORE and stopped there,
+# so each photon is counted once.
+/Geometry/KingCRAB/direct_light_search false
+/Geometry/KingCRAB/window true
+/Actions/SaveAllSteppingAction/select_particle opticalphoton
+/Actions/SaveAllSteppingAction/select_volume II_PHOTOCATHODE_SCORE
+/Actions/SaveAllSteppingAction/kill_after_selection true
+
+# PERSISTENCY
+/nexus/random_seed            2026112431
+/nexus/persistency/start_id   0
+/nexus/persistency/output_file KingCRAB_NeedleII_xenon_1bar_window_Po210_part1
+/nexus/persistency/save_particles true

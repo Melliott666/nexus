@@ -1,0 +1,6 @@
+## LOCAL 2026-11-10: executed after /run/initialize. Lift Geant4's 1-year sampled-decay-time cut (see
+## KingCRAB_Pb210Needle.delayed.mac) and switch OFF optical-photon production: particle-only runs (betas, gammas,
+## alphas, energy deposits) without tracking ~1e5 S1 photons per alpha. Particle transport is unaffected.
+/process/had/rdm/thresholdForVeryLongDecayTime 1.0e+60 year
+/process/inactivate Scintillation
+/process/inactivate Cerenkov
