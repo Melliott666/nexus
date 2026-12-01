@@ -42,6 +42,7 @@ namespace nexus {
     G4double sc_yield_;
     G4ThreeVector specific_vertex_;
     G4bool direct_light_search_;
+    G4bool window_;   // [local 2026-11-23] CaF2 viewport window on/off
 
     // Active/drift field controls
     G4bool drift_field_on_;
@@ -58,6 +59,11 @@ namespace nexus {
     CylinderPointSampler* cathode_gen_;
     CylinderPointSampler* active_volume_gen_;
     BoxPointSampler* practice_track_;
+    G4bool fix_touching_volumes_; // [local 2026-11-10] steel envelope + ring gaps, see KingCRAB.cc
+    G4double needle_length_, needle_radius_, needle_phi_; G4int needle_ring_; // [local 2026-11-10] calibration needle rod
+    G4bool el_region_sd_; // [local 2026-11-10] record ionization (energy deposits) in EL gap + EL meshes
+    G4double metal_vuv_refl_; // [local 2026-11-12] flat steel+copper VUV reflectivity override (-1 = off)
+    CylinderPointSampler* needle_tip_; // [local 2026-11-10] vertex at the needle tip (region NEEDLE_TIP)
 
     void ConstructLab();
     void PlaceVolumes();

@@ -58,6 +58,7 @@
 // Geant4 optical surfaces
 #include <G4LogicalBorderSurface.hh>
 #include <G4LogicalSkinSurface.hh>
+#include <G4LogicalBorderSurface.hh>
 #include <G4OpticalSurface.hh>
 
 // CLHEP
@@ -65,6 +66,7 @@
 #include <CLHEP/Units/SystemOfUnits.h>
 
 #include <cmath>
+#include <vector>
 
 
 namespace nexus {
@@ -81,6 +83,7 @@ namespace nexus {
         sc_yield_(25510. / MeV),
         specific_vertex_(0., 0., 0.),
         direct_light_search_(false),
+        window_(false),
         drift_field_on_(true),
         drift_v_(1.0 * mm/microsecond),
         drift_e_lifetime_(100. * ms),
@@ -90,7 +93,14 @@ namespace nexus {
         anode_gen_(nullptr),
         cathode_gen_(nullptr),
         active_volume_gen_(nullptr),
-        practice_track_(nullptr)
+        practice_track_(nullptr),
+        // [local 2026-11-16] geometry is fixed in code, not set from macros:
+        fix_touching_volumes_(true),
+        // calibration needle: 127.0 mm long (5 in), 0.7 mm diameter, on field-ring index 16 (17th ring), azimuth 0
+        needle_length_(127.0*mm), needle_radius_(0.35*mm), needle_phi_(0.*deg), needle_ring_(16),
+        el_region_sd_(false),
+        metal_vuv_refl_(-1.),
+        needle_tip_(nullptr)
 
     {
 
@@ -118,8 +128,14 @@ namespace nexus {
 
         msg_->DeclarePropertyWithUnit("specific_vertex_", "mm",  specific_vertex_, "Set generation vertex.");
 
+        msg_->DeclareProperty("window", window_,
+                              "Local: install the CaF2 viewport window (6 mm thick, fills the end-cap detector hole).");
+
         msg_->DeclareProperty("direct_light_search", direct_light_search_,
                               "Remove the periscope optics and score direct light in the II while retaining its endcap.");
+
+        msg_->DeclareProperty("el_region_sd", el_region_sd_, "Local: also record ionization hits in the EL gap and EL meshes.");
+        msg_->DeclareProperty("metal_vuv_reflectivity", metal_vuv_refl_, "Local: if >= 0, flat steel AND copper reflectivity for lambda <= 200 nm (Xe emission band). Default -1 = built-in tables (0.20 VUV).");
 
         msg_->DeclareProperty("drift_field_on", drift_field_on_, "Turn drift field on/off.");
 
@@ -150,6 +166,7 @@ namespace nexus {
         delete msg_;
         delete anode_gen_;
         delete cathode_gen_;
+        delete needle_tip_; // [local 2026-11-10]
         delete active_volume_gen_;
         delete practice_track_;
     }
@@ -188,13 +205,35 @@ namespace nexus {
         // --------------------------
         G4OpticalSurface* gas_steel_opsur = new G4OpticalSurface("GAS_STEEL_OPSURF", unified, ground, dielectric_metal);
         gas_steel_opsur->SetSigmaAlpha(0.0);
-        gas_steel_opsur->SetMaterialPropertiesTable(opticalprops::NoRef()); // No Reflections
-        // gas_steel_opsur->SetMaterialPropertiesTable(opticalprops::Steel()); // With Reflections
+        // gas_steel_opsur->SetMaterialPropertiesTable(opticalprops::NoRef()); // No Reflections
+        gas_steel_opsur->SetMaterialPropertiesTable(opticalprops::Steel()); // With Reflections (R=0.20 VUV, 75% spike)
 
         G4OpticalSurface* gas_copper_opsur = new G4OpticalSurface("GAS_COPPER_OPSURF", unified, ground, dielectric_metal);
         gas_copper_opsur->SetSigmaAlpha(0.0);
-        gas_copper_opsur->SetMaterialPropertiesTable(opticalprops::NoRef()); // No Reflections
-        // gas_copper_opsur->SetMaterialPropertiesTable(opticalprops::Copper()); // With Reflections
+        // gas_copper_opsur->SetMaterialPropertiesTable(opticalprops::NoRef()); // No Reflections
+        gas_copper_opsur->SetMaterialPropertiesTable(opticalprops::Copper()); // With Reflections (R=0.20 VUV, 75% spike)
+
+        // [local 2026-11-12] metal_vuv_reflectivity: override the steel AND copper reflectivity over the whole Xe
+        // emission band (lambda <= 200 nm) with one flat value. Visible part of the tables, the 75% specular spike /
+        // 25% Lambertian split and all other surfaces (mirrors, photocathode, poly) are unchanged. Default -1 = off.
+        if (metal_vuv_refl_ >= 0.) {
+            auto set_vuv = [](G4MaterialPropertiesTable* mpt, G4double R) {
+                G4MaterialPropertyVector* v = mpt->GetProperty("REFLECTIVITY");
+                const G4double e200 = h_Planck * c_light / (200. * nm);
+                std::vector<G4double> e, r;
+                for (std::size_t i = 0; i < v->GetVectorLength(); ++i)
+                    if (v->Energy(i) < e200) { e.push_back(v->Energy(i)); r.push_back((*v)[i]); }
+                const G4double emax = v->GetMaxEnergy();
+                e.push_back(e200); r.push_back(R);
+                e.push_back(emax); r.push_back(R);
+                mpt->RemoveProperty("REFLECTIVITY");
+                mpt->AddProperty("REFLECTIVITY", e, r);
+            };
+            set_vuv(gas_steel_opsur->GetMaterialPropertiesTable(),  metal_vuv_refl_);
+            set_vuv(gas_copper_opsur->GetMaterialPropertiesTable(), metal_vuv_refl_);
+            G4cout << "[KingCRAB] metal_vuv_reflectivity: steel and copper R = " << metal_vuv_refl_
+                   << " for lambda <= 200 nm" << G4endl;
+        }
 
         G4OpticalSurface* gas_poly_opsurf = new G4OpticalSurface("GAS_POLY_OPSURF", unified, ground, dielectric_dielectric, .01);
         gas_poly_opsurf->SetMaterialPropertiesTable(opticalprops::NoRef()); // No Reflections
@@ -225,7 +264,7 @@ namespace nexus {
 
         G4Tubs* vessel_solid = new G4Tubs("VESSEL", vessel_IR, vessel_OR, vessel_length/2.0, 0, twopi);
         G4LogicalVolume* vessel_logic = new G4LogicalVolume(vessel_solid, Steel, "VESSEL");
-        G4VPhysicalVolume* vessel_phys = new G4PVPlacement(0, G4ThreeVector(0., 0., z_shift), vessel_logic, "VESSEL", lab_logic_volume, false, 0, true);
+        if (!fix_touching_volumes_) new G4PVPlacement(0, G4ThreeVector(0., 0., z_shift), vessel_logic, "VESSEL", lab_logic_volume, false, 0, true);
         new G4LogicalSkinSurface("GAS_VESSEL_OPSURF", vessel_logic, gas_steel_opsur);
 
         G4double flange_diam  = 71.12*cm;
@@ -237,8 +276,8 @@ namespace nexus {
         G4double z_vessel_plus_end  = z_shift + vessel_length/2.0;
         G4double z_vessel_minus_end = z_shift - vessel_length/2.0;
 
-        G4VPhysicalVolume* flange1_phys = new G4PVPlacement(0, G4ThreeVector(0., 0., z_vessel_plus_end  + flange_thick/2.0), flange_logic, "FLANGE_RING_PLUS",  lab_logic_volume, false, 0, true);
-        G4VPhysicalVolume* flange2_phys = new G4PVPlacement(0, G4ThreeVector(0., 0., z_vessel_minus_end - flange_thick/2.0), flange_logic, "FLANGE_RING_MINUS", lab_logic_volume, false, 1, true);
+        if (!fix_touching_volumes_) new G4PVPlacement(0, G4ThreeVector(0., 0., z_vessel_plus_end  + flange_thick/2.0), flange_logic, "FLANGE_RING_PLUS",  lab_logic_volume, false, 0, true);
+        if (!fix_touching_volumes_) new G4PVPlacement(0, G4ThreeVector(0., 0., z_vessel_minus_end - flange_thick/2.0), flange_logic, "FLANGE_RING_MINUS", lab_logic_volume, false, 1, true);
         new G4LogicalSkinSurface("GAS_FLANGE_OPSURF", flange_logic, gas_steel_opsur);
 
         G4double endcap_thick = 3.81*cm;
@@ -257,8 +296,8 @@ namespace nexus {
         G4LogicalVolume* endcap_plus_logic  = new G4LogicalVolume(endcap_plus_solid, Steel, "ENDCAP_PLUS");
         G4LogicalVolume* endcap_minus_logic = new G4LogicalVolume(endcap_solid, Steel, "ENDCAP_MINUS");
 
-        G4VPhysicalVolume* endcap1_phys = new G4PVPlacement(0, G4ThreeVector(0., 0., z_vessel_plus_end + flange_thick + endcap_thick/2.0), endcap_plus_logic, "ENDCAP_PLUS", lab_logic_volume, false, 0, true);
-        G4VPhysicalVolume* endcap2_phys = new G4PVPlacement(0, G4ThreeVector(0., 0., z_vessel_minus_end - flange_thick - endcap_thick/2.0), endcap_minus_logic, "ENDCAP_MINUS", lab_logic_volume, false, 1, true);
+        if (!fix_touching_volumes_) new G4PVPlacement(0, G4ThreeVector(0., 0., z_vessel_plus_end + flange_thick + endcap_thick/2.0), endcap_plus_logic, "ENDCAP_PLUS", lab_logic_volume, false, 0, true);
+        if (!fix_touching_volumes_) new G4PVPlacement(0, G4ThreeVector(0., 0., z_vessel_minus_end - flange_thick - endcap_thick/2.0), endcap_minus_logic, "ENDCAP_MINUS", lab_logic_volume, false, 1, true);
 
         new G4LogicalSkinSurface("GAS_ENDCAP_PLUS_OPSURF",  endcap_plus_logic,  gas_steel_opsur);
         new G4LogicalSkinSurface("GAS_ENDCAP_MINUS_OPSURF", endcap_minus_logic, gas_steel_opsur);
@@ -302,7 +341,48 @@ namespace nexus {
         G4UnionSolid* gas_solid = new G4UnionSolid("GAS", gas_plus_hole_solid, II_gas_solid, 0, G4ThreeVector(II_xpos, II_ypos, II_gas_zpos));
 
         G4LogicalVolume* gas_logic = new G4LogicalVolume(gas_solid, GAS, "GAS");
-        G4VPhysicalVolume * gas_phys= new G4PVPlacement(0, G4ThreeVector(0.,0., z_shift), gas_logic, gas_solid->GetName(), lab_logic_volume, false, 0, true);
+
+        // [local 2026-11-23] CaF2 viewport window in the end-cap detector hole (between mirror 2 and lens 2).
+        // Hard-coded size: 6 mm thick, fills the 2-inch hole (10 um radial clearance), centred in the hole.
+        // Installed only when /Geometry/KingCRAB/window true.
+        if (window_) {
+            G4double window_thick = 6.*mm;
+            G4double window_rad   = detector_hole_rad - 10.*um;
+            G4Material* window_mat = materials::CaF2();
+            if (!window_mat->GetMaterialPropertiesTable())
+                window_mat->SetMaterialPropertiesTable(opticalprops::CaF2());
+            G4Tubs* window_solid = new G4Tubs("VIEWPORT_WINDOW", 0., window_rad, window_thick/2.0, 0., twopi);
+            G4LogicalVolume* window_logic = new G4LogicalVolume(window_solid, window_mat, "VIEWPORT_WINDOW");
+            new G4PVPlacement(0, G4ThreeVector(detector_hole_xpos, detector_hole_ypos, detector_hole_gas_zpos),
+                              window_logic, "VIEWPORT_WINDOW", gas_logic, false, 0, true);
+            G4cout << "Viewport window: CaF2, " << window_thick/mm << " mm thick, r = " << window_rad/mm
+                   << " mm, centre = (" << detector_hole_xpos/mm << ", " << detector_hole_ypos/mm << ", "
+                   << (z_shift + detector_hole_gas_zpos)/mm << ") mm" << G4endl;
+        }
+        // [local fix 2026-11-10] fix_touching_volumes (OPTICAL STUDIES ONLY): the steel parts touching GAS
+        // (vessel, flanges, endcaps, II shell, II endcap) were siblings of GAS in LAB with exactly coincident
+        // faces, which Geant4 and Opticks resolve differently. Replace them by ONE steel cylinder enclosing
+        // the whole gas volume and make GAS its daughter, so every gas/steel interface is a single
+        // mother/daughter boundary with the same optical surface (gas_steel_opsur) the parts used.
+        // A single G4Tubs is used (not a union of the parts) because old Geant4 polyhedron meshing used by
+        // Opticks fails on that union. CAUTION: the envelope adds steel OUTSIDE the real outer surfaces
+        // (radius = flange radius over the full length), so its MASS IS NOT PHYSICAL -- do not use this
+        // switch for neutron/gamma/background studies. Optical transport is unaffected (photons stay in GAS).
+        G4LogicalVolume* gas_mother_logic = lab_logic_volume;
+        G4ThreeVector gas_pos(0., 0., z_shift);
+        if (fix_touching_volumes_) {
+            const G4double zp    = vessel_length/2.0;                    // GAS frame
+            const G4double zbot  = -zp - flange_thick - endcap_thick;    // bottom of ENDCAP_MINUS
+            const G4double ztop  = II_zpos - z_shift + II_length/2.0 + vessel_thickn; // top of II endcap
+            const G4double renv  = flange_diam/2.0;                      // encloses II region (165 + 127 mm)
+            G4Tubs* env = new G4Tubs("STEEL_ENVELOPE", 0., renv, (ztop - zbot)/2.0, 0, twopi);
+            auto* env_logic = new G4LogicalVolume(env, Steel, "STEEL_ENVELOPE");
+            new G4PVPlacement(0, G4ThreeVector(0., 0., z_shift + (ztop + zbot)/2.0), env_logic, "STEEL_ENVELOPE", lab_logic_volume, false, 0, true);
+            new G4LogicalSkinSurface("GAS_STEEL_ENVELOPE_OPSURF", env_logic, gas_steel_opsur);
+            gas_mother_logic = env_logic;
+            gas_pos = G4ThreeVector(0., 0., -(ztop + zbot)/2.0);
+        }
+        G4VPhysicalVolume * gas_phys= new G4PVPlacement(0, gas_pos, gas_logic, gas_solid->GetName(), gas_mother_logic, false, 0, true);
 
         IonizationSD* gasSD = new IonizationSD("/KingCRAB/GAS");
         gas_logic->SetSensitiveDetector(gasSD);
@@ -319,6 +399,67 @@ namespace nexus {
         G4double EL_ring_thick = 14*mm;
         G4double mesh_thick    = 130*um;
         G4double el_gap        = 7*mm;
+
+        // Legacy Opticks does not implement the GDML TRANSMITTANCE surface
+        // property. Model the mesh as a thin xenon-derived optical material
+        // instead. Matching RINDEX suppresses artificial Fresnel reflection.
+        // Beer-Lambert: T = exp(-d/L), hence L = -d/log(0.90).
+        constexpr G4double mesh_normal_transmission = 0.90;
+        G4double mesh_abs_length =
+            -mesh_thick / std::log(mesh_normal_transmission);
+
+        // Build the mesh material with GAS as a COMPONENT, not as a base material.
+        // Geant4's base-material constructor shares the base material's
+        // G4MaterialPropertiesTable pointer, so SetMaterialPropertiesTable() below
+        // would delete GAS's optical table (use-after-free: GAS later appeared to
+        // carry the CaF2 table that reused the freed memory).
+        auto* MESH_GAS =
+            new G4Material("KingCRABMeshGas", GAS->GetDensity(), 1,
+                           GAS->GetState(), GAS->GetTemperature(),
+                           GAS->GetPressure());
+        MESH_GAS->AddMaterial(GAS, 1.0);
+        auto* mesh_gas_mpt = new G4MaterialPropertiesTable();
+        auto* gas_mpt = GAS->GetMaterialPropertiesTable();
+        auto* gas_rindex = gas_mpt ? gas_mpt->GetProperty("RINDEX") : nullptr;
+        if (!gas_rindex) {
+            G4Exception("KingCRAB::Construct", "MissingGasRindex",
+                        FatalException,
+                        "Cannot create mesh material without gas RINDEX");
+        }
+
+        std::vector<G4double> mesh_rindex_energy;
+        std::vector<G4double> mesh_rindex_value;
+        mesh_rindex_energy.reserve(gas_rindex->GetVectorLength());
+        mesh_rindex_value.reserve(gas_rindex->GetVectorLength());
+        for (std::size_t i = 0; i < gas_rindex->GetVectorLength(); ++i) {
+            mesh_rindex_energy.push_back(gas_rindex->Energy(i));
+            mesh_rindex_value.push_back((*gas_rindex)[i]);
+        }
+        mesh_gas_mpt->AddProperty("RINDEX", mesh_rindex_energy.data(),
+                                  mesh_rindex_value.data(),
+                                  mesh_rindex_energy.size());
+
+        G4double mesh_energy[2] = {1.0*eV, 10.0*eV};
+        G4double mesh_abslength[2] = {mesh_abs_length, mesh_abs_length};
+        mesh_gas_mpt->AddProperty("ABSLENGTH", mesh_energy,
+                                  mesh_abslength, 2);
+        // [local fix 2026-11-10] Electroluminescence::PostStepDoIt takes ELSPECTRUM from the POST-step
+        // material. Ionization electrons end their EL-gap step on the anode mesh (this material), so without
+        // the gas EL spectrum here all EL light was silently dropped (no S2). Copy it from the gas.
+        if (const G4MaterialPropertyVector* el_spec = gas_mpt->GetProperty("ELSPECTRUM")) {
+            std::vector<G4double> el_e, el_v;
+            for (std::size_t i = 0; i < el_spec->GetVectorLength(); ++i) {
+                el_e.push_back(el_spec->Energy(i)); el_v.push_back((*el_spec)[i]);
+            }
+            mesh_gas_mpt->AddProperty("ELSPECTRUM", el_e, el_v, true);
+        }
+        MESH_GAS->SetMaterialPropertiesTable(mesh_gas_mpt);
+
+        G4cout << "Effective mesh model: normal-incidence transmission = "
+               << mesh_normal_transmission
+               << ", thickness = " << mesh_thick/um << " um"
+               << ", absorption length = " << mesh_abs_length/mm
+               << " mm" << G4endl;
 
         G4double cathode_ring_ID    = 321*mm;
         G4double cathode_ring_OD    = 373*mm;
@@ -350,18 +491,13 @@ namespace nexus {
         // --------------------------
         // EL Mesh Logic
         // --------------------------
-        G4double EL_mesh_diam = 2.5*mm;
-        G4double hex_circumradius = EL_mesh_diam/std::sqrt(3)*mm;
-        G4int n_hex = (G4int) ((EL_ring_ID/2.0) / hex_circumradius);
-
-        G4Tubs* grid_solid = new G4Tubs("EL_GRID", 0., EL_ring_OD/2.0 , mesh_thick/2., 0., twopi);
-        G4LogicalVolume* EL_grid_logic = new G4LogicalVolume(grid_solid, Steel, "EL_GRID");
-
-        G4ExtrudedSolid* hex_prism = CreateHexagon(mesh_thick/2.0, hex_circumradius);
-        G4LogicalVolume* EL_hex_logic  = new G4LogicalVolume(hex_prism, GAS, "MESH_HEX_GAS");
-
-        PlaceHexagons(n_hex, EL_mesh_diam, mesh_thick, EL_grid_logic, EL_hex_logic, EL_ring_ID);
-        new G4LogicalSkinSurface("GAS_EL_MESH_OPSURF", EL_grid_logic, gas_steel_opsur);
+        // The detailed daughter-hole construction made every photon encounter
+        // the opaque steel mother before reaching a hole. Use a thin effective
+        // mesh material calibrated to 90% normal-incidence transmission.
+        G4Tubs* grid_solid = new G4Tubs("EL_GRID_T90", 0., EL_ring_OD/2.0,
+                                        mesh_thick/2., 0., twopi);
+        G4LogicalVolume* EL_grid_logic =
+            new G4LogicalVolume(grid_solid, MESH_GAS, "EL_GRID_T90");
 
         CLHEP::HepRotationZ Roty(15*deg);
         G4RotationMatrix* pRot = new G4RotationMatrix();
@@ -418,6 +554,9 @@ namespace nexus {
 
         elgap_logic->SetUserLimits(new G4UserLimits(max_step_size_));
 
+        // [local 2026-11-10] optional: record energy deposits in the EL region (same SD/label as the gas)
+        if (el_region_sd_) { elgap_logic->SetSensitiveDetector(gasSD); EL_grid_logic->SetSensitiveDetector(gasSD); }
+
         if (el_field_on_ && el_field_int_ > 0.) {
             G4double yield = gastype_ == "argon" ?
                 ArgonELLightYield(el_field_int_, gas_pressure_) :
@@ -439,19 +578,26 @@ namespace nexus {
         // --------------------------
         // EL Mesh Placements
         // --------------------------
-        new G4PVPlacement(0, G4ThreeVector(0., 0., z_anode_mesh), EL_grid_logic, "EL_MESH_ANODE", gas_logic, false, 0, false);
-        new G4PVPlacement(pRot, G4ThreeVector(0., 0., z_gate_mesh), EL_grid_logic, "EL_MESH_GATE", gas_logic, false, 1, false);
+        new G4PVPlacement(0, G4ThreeVector(0., 0., z_anode_mesh),
+                          EL_grid_logic, "EL_MESH_ANODE_T90",
+                          gas_logic, false, 0, false);
+        new G4PVPlacement(pRot, G4ThreeVector(0., 0., z_gate_mesh),
+                          EL_grid_logic, "EL_MESH_GATE_T90",
+                          gas_logic, false, 1, false);
 
 
         // --------------------------
         // Anode and EL Rings
         // --------------------------
-        G4Tubs*          EL_solid    = new G4Tubs("RING_SOLID", EL_ring_ID/2., EL_ring_OD/2., EL_ring_thick/2. - mesh_thick/2., 0, twopi);
+        // [local fix 2026-11-10] fix_touching_volumes: ring face was exactly coincident with its mesh
+        // face (r 191-218.5 mm); pull the mesh-side face back by 10 um (far face unchanged).
+        const G4double ring_gap = fix_touching_volumes_ ? 0.01*mm : 0.;
+        G4Tubs*          EL_solid    = new G4Tubs("RING_SOLID", EL_ring_ID/2., EL_ring_OD/2., EL_ring_thick/2. - mesh_thick/2. - ring_gap/2., 0, twopi);
         G4LogicalVolume* anode_logic = new G4LogicalVolume(EL_solid, Steel, "ANODE_RING");
         G4LogicalVolume* EL_logic    = new G4LogicalVolume(EL_solid, Steel, "EL_RING");
 
-        new G4PVPlacement(0, G4ThreeVector(0., 0., -el_gap/2.0 - mesh_thick/2. - EL_ring_thick/2.0 - z_shift), anode_logic, "ANODE_RING", gas_logic, false, 0, true);
-        new G4PVPlacement(0, G4ThreeVector(0., 0., +el_gap/2.0 + mesh_thick/2. + EL_ring_thick/2.0 - z_shift), EL_logic, "EL_RING", gas_logic, false, 0, true);
+        new G4PVPlacement(0, G4ThreeVector(0., 0., -el_gap/2.0 - mesh_thick/2. - EL_ring_thick/2.0 - ring_gap/2. - z_shift), anode_logic, "ANODE_RING", gas_logic, false, 0, true);
+        new G4PVPlacement(0, G4ThreeVector(0., 0., +el_gap/2.0 + mesh_thick/2. + EL_ring_thick/2.0 + ring_gap/2. - z_shift), EL_logic, "EL_RING", gas_logic, false, 0, true);
         
         new G4LogicalSkinSurface("GAS_ANODE_OPSURF", anode_logic, gas_steel_opsur);
         new G4LogicalSkinSurface("GAS_EL_GATE_OPSURF", EL_logic, gas_steel_opsur);
@@ -465,16 +611,16 @@ namespace nexus {
 
         new G4PVPlacement(0, G4ThreeVector(0., 0., z_cathode_ring), cathode_logic, "CATHODE_RING", gas_logic, false, 0, true);
 
-        G4int n_hex_cathode = (G4int)((cathode_ring_ID/2.0) / hex_circumradius);
+        G4Tubs* cathode_grid_solid =
+            new G4Tubs("CATHODE_GRID_T90", 0., cathode_ring_OD/2.0,
+                       mesh_thick/2., 0, twopi);
+        G4LogicalVolume* cathode_grid_logic =
+            new G4LogicalVolume(cathode_grid_solid, MESH_GAS,
+                                "CATHODE_GRID_T90");
 
-        G4Tubs* cathode_grid_solid = new G4Tubs("CATHODE_GRID", 0., cathode_ring_OD/2.0, mesh_thick/2., 0, twopi);
-        G4LogicalVolume* cathode_grid_logic = new G4LogicalVolume(cathode_grid_solid, Steel, "CATHODE_GRID");
-
-        PlaceHexagons(n_hex_cathode, EL_mesh_diam, mesh_thick, cathode_grid_logic, EL_hex_logic, cathode_ring_ID);
-
-        new G4LogicalSkinSurface("GAS_CATHODE_MESH_OPSURF", cathode_grid_logic, gas_steel_opsur);
-
-        new G4PVPlacement(0, G4ThreeVector(0., 0., z_cathode_mesh), cathode_grid_logic, "CATHODE_MESH", gas_logic, false, 0, false);
+        new G4PVPlacement(0, G4ThreeVector(0., 0., z_cathode_mesh),
+                          cathode_grid_logic, "CATHODE_MESH_T90",
+                          gas_logic, false, 0, false);
 
 
         // --------------------------
@@ -508,6 +654,43 @@ namespace nexus {
 
         new G4LogicalSkinSurface("GAS_FIELDCAGE_OPSURF", field_ring_logic, gas_copper_opsur);
 
+        // [local 2026-11-10, fixed 2026-11-16] Calibration needle: steel rod pointing radially inward from the inner face of
+        // field ring needle_ring_ at azimuth needle_phi_. Dimensions are hard-coded in the constructor (no macro commands).
+        // The rod is split at the ACTIVE boundary (10 um gaps) so no volume crosses ACTIVE; its outer end stops
+        // 10 um short of the ring face. The source itself is placed with specific_vertex_ at the tip.
+        if (needle_length_ > 0.) {
+            const G4double ring_z = (needle_ring_ < 31) ? field_ring_origin + needle_ring_*active_ring_sep
+                : field_ring_origin + 30*active_ring_sep + active_buffer_FR_dist + (needle_ring_ - 31)*buffer_ring_sep;
+            const G4double r_face = field_ring_OD/2.0 - field_ring_thickn;
+            const G4double r_out  = r_face - 0.01*mm;
+            const G4double r_tip  = r_face - needle_length_;
+            const G4double r_act  = cathode_ring_ID/2.;
+            const G4bool   in_act = ring_z > z_active_min && ring_z < z_active_max;
+            G4RotationMatrix rotm; rotm.rotateY(90*deg); rotm.rotateZ(needle_phi_);   // tube axis -> radial direction
+            const G4ThreeVector rhat(std::cos(needle_phi_), std::sin(needle_phi_), 0.);
+            auto place = [&](G4double r0, G4double r1, G4LogicalVolume* mother, G4double zframe, const G4String& name) -> G4LogicalVolume* {
+                if (r1 <= r0) return nullptr;
+                auto* sol = new G4Tubs(name, 0., needle_radius_, (r1 - r0)/2., 0., twopi);
+                auto* lv  = new G4LogicalVolume(sol, Steel, name);
+                G4ThreeVector pos = rhat*(0.5*(r0 + r1)); pos.setZ(zframe);
+                new G4PVPlacement(G4Transform3D(rotm, pos), lv, name, mother, false, 0, true);
+                new G4LogicalSkinSurface(name + "_OPSURF", lv, gas_steel_opsur);
+                return lv;
+            };
+            if (in_act && r_tip < r_act) {
+                place(r_act + 0.01*mm, r_out, gas_logic, ring_z, "NEEDLE_ROD_OUTER");
+                G4LogicalVolume* inner = place(r_tip, r_act - 0.01*mm, active_logic, ring_z - active_zpos, "NEEDLE_ROD_INNER");
+                // The inner rod sits inside ACTIVE and would inherit the DRIFT region: nexus clustering would then turn
+                // energy deposited in the STEEL into drift electrons. Give it its own field-free region: no ionization
+                // electrons are made in the rod, and drifting electrons reaching it are stopped (as on a conductor).
+                if (inner) { auto* needle_region = new G4Region("NEEDLE_NO_FIELD"); needle_region->AddRootLogicalVolume(inner); }
+            } else {
+                place(r_tip, r_out, gas_logic, ring_z, "NEEDLE_ROD_OUTER");
+            }
+            G4cout << "Needle rod: ring " << needle_ring_ << " z(GAS frame) " << ring_z/mm << " mm, tip r " << r_tip/mm
+                   << " mm, radius " << needle_radius_/mm << " mm, phi " << needle_phi_/deg << " deg" << G4endl;
+        }
+
         G4double Stave_ID = 6*mm;
         G4double Stave_OD = 44.7*mm;
         G4double Stave_thick = (Stave_OD - Stave_ID)/2.0;
@@ -529,7 +712,8 @@ namespace nexus {
         // Fused Silica Plano-Convex Lens
         // --------------------------
         G4Material* fs_mat = materials::CaF2();
-        fs_mat->SetMaterialPropertiesTable(opticalprops::CaF2());
+        if (!fs_mat->GetMaterialPropertiesTable())   // [local 2026-11-23] may already be set by the viewport window
+            fs_mat->SetMaterialPropertiesTable(opticalprops::CaF2());
 
         G4double Lens_D  = 50.8*mm;
         G4double Lens_R  = 216.9*mm;
@@ -719,6 +903,33 @@ namespace nexus {
         G4LogicalVolume* ii_score_logic =
             new G4LogicalVolume(ii_score_solid, GAS,
                                 "II_PHOTOCATHODE_SCORE");
+
+        // Ideal arrival counter for optical-transport validation. This is a
+        // scoring surface, not the final measured photocathode quantum
+        // efficiency; detector-response efficiency is applied separately.
+        constexpr G4int ii_photocathode_entries = 2;
+        G4double ii_photocathode_energy[ii_photocathode_entries] =
+            {1.0*eV, 10.0*eV};
+        G4double ii_photocathode_reflectivity[ii_photocathode_entries] =
+            {0.0, 0.0};
+        G4double ii_photocathode_efficiency[ii_photocathode_entries] =
+            {1.0, 1.0};
+
+        auto* ii_photocathode_mpt = new G4MaterialPropertiesTable();
+        ii_photocathode_mpt->AddProperty(
+            "REFLECTIVITY", ii_photocathode_energy,
+            ii_photocathode_reflectivity, ii_photocathode_entries);
+        ii_photocathode_mpt->AddProperty(
+            "EFFICIENCY", ii_photocathode_energy,
+            ii_photocathode_efficiency, ii_photocathode_entries);
+
+        auto* ii_photocathode_surface = new G4OpticalSurface(
+            "II_PHOTOCATHODE_DETECT", unified, polished, dielectric_metal);
+        ii_photocathode_surface->SetMaterialPropertiesTable(
+            ii_photocathode_mpt);
+        new G4LogicalSkinSurface(
+            "II_PHOTOCATHODE_DETECT_SKIN", ii_score_logic,
+            ii_photocathode_surface);
         G4double ii_score_zpos = image_intensifier_zpos
                                - image_intensifier_thick/2.0
                                - ii_score_thick/2.0;
@@ -846,7 +1057,7 @@ namespace nexus {
         G4Tubs* II_shell_solid = new G4Tubs("II_REGION_SHELL", II_IR, II_OR, II_length/2.0, 0, twopi);
         G4LogicalVolume* II_shell_logic = new G4LogicalVolume(II_shell_solid, Steel, "II_REGION_SHELL");
 
-        new G4PVPlacement(0, G4ThreeVector(II_xpos, II_ypos, II_zpos), II_shell_logic, "II_REGION_SHELL", lab_logic_volume, false, 0, true);
+        if (!fix_touching_volumes_) new G4PVPlacement(0, G4ThreeVector(II_xpos, II_ypos, II_zpos), II_shell_logic, "II_REGION_SHELL", lab_logic_volume, false, 0, true);
         new G4LogicalSkinSurface("GAS_II_REGION_SHELL_OPSURF", II_shell_logic, gas_steel_opsur);
 
         G4double II_endcap_thick = vessel_thickn;
@@ -857,7 +1068,7 @@ namespace nexus {
 
         // Retain the physical endcap in direct-light mode. The virtual score
         // plane changes only what is recorded, not the II material boundary.
-        new G4PVPlacement(0, G4ThreeVector(II_xpos, II_ypos, II_endcap_zpos), II_endcap_logic, "II_REGION_ENDCAP", lab_logic_volume, false, 0, true);
+        if (!fix_touching_volumes_) new G4PVPlacement(0, G4ThreeVector(II_xpos, II_ypos, II_endcap_zpos), II_endcap_logic, "II_REGION_ENDCAP", lab_logic_volume, false, 0, true);
         new G4LogicalSkinSurface("GAS_II_REGION_ENDCAP_OPSURF", II_endcap_logic, gas_steel_opsur);
 
 
@@ -868,6 +1079,17 @@ namespace nexus {
         cathode_gen_ = new CylinderPointSampler(0.0, cathode_ring_ID/2.0, 0.5*um, 0.0, twopi, nullptr, G4ThreeVector(0., 0., z_cathode_mesh_global));
         active_volume_gen_ = new CylinderPointSampler(0.0, cathode_ring_ID/2.0, active_length/2.0, 0.0, twopi, nullptr, G4ThreeVector(0., 0., active_zpos_global));
         practice_track_ = new BoxPointSampler(0, 0, 0 , 0);
+
+        // [local 2026-11-10] source vertex at the tip of the calibration needle (region "NEEDLE_TIP"):
+        // a single point 10 um beyond the tip face (in the gas), global coordinates; follows needle_ring/needle_phi.
+        if (needle_length_ > 0.) {
+            const G4double ring_z = (needle_ring_ < 31) ? field_ring_origin + needle_ring_*active_ring_sep
+                : field_ring_origin + 30*active_ring_sep + active_buffer_FR_dist + (needle_ring_ - 31)*buffer_ring_sep;
+            const G4double r_tip = field_ring_OD/2.0 - field_ring_thickn - needle_length_ - 0.01*mm;
+            const G4ThreeVector tip(r_tip*std::cos(needle_phi_), r_tip*std::sin(needle_phi_), ring_z + z_shift);
+            needle_tip_ = new CylinderPointSampler(0., 0., 0., 0., 0., nullptr, tip);
+            G4cout << "Needle tip vertex (global): " << tip/mm << " mm" << G4endl;
+        }
 
        
         // --------------------------
@@ -1066,6 +1288,12 @@ namespace nexus {
             }
             else if((region == "ACTIVE")){
                 pos = active_volume_gen_->GenerateVertex(VOLUME);
+            }
+            else if (region == "NEEDLE_TIP") {   // [local 2026-11-10]
+                if (!needle_tip_)
+                    G4Exception("[KingCRAB]", "GenerateVertex()", FatalException,
+                                "NEEDLE_TIP requested but /Geometry/KingCRAB/needle_length is 0");
+                pos = needle_tip_->GenerateVertex(VOLUME);
             }
             else if (region == "PRACTICE") {
                 G4double t = G4UniformRand();
