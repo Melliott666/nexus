@@ -60,6 +60,9 @@ namespace nexus {
     CylinderPointSampler* active_volume_gen_;
     BoxPointSampler* practice_track_;
     G4bool fix_touching_volumes_; // [local 2026-11-10] steel envelope + ring gaps, see KingCRAB.cc
+    G4bool wall_reflections_;     // [local 2026-12-01] steel/copper reflective tables (false = NoRef, as on Morgan's KingCRAB branch)
+    G4bool mesh_t90_;             // [local 2026-12-01] effective 90%-transmission meshes (false = steel hex meshes, as on KingCRAB)
+    G4bool ii_pc_surface_;        // [local 2026-12-01] ideal absorbing skin on II_PHOTOCATHODE_SCORE (false = none, as on KingCRAB)
     G4double needle_length_, needle_radius_, needle_phi_; G4int needle_ring_; // [local 2026-11-10] calibration needle rod
     G4bool el_region_sd_; // [local 2026-11-10] record ionization (energy deposits) in EL gap + EL meshes
     G4double metal_vuv_refl_; // [local 2026-11-12] flat steel+copper VUV reflectivity override (-1 = off)

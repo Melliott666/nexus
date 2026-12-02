@@ -3,7 +3,9 @@
 # Pb-210 calibration source at the needle tip, PMT (direct-light) configuration.
 # The needle itself (127 mm, 0.7 mm diameter, field-ring index 16, phi 0) is
 # hard-coded in KingCRAB.cc; only per-run settings live in this macro.
-# Fields are set exactly as in KingCRAB_AlphaGen.config.mac.
+# Fields (2026-12-02): cathode 16 kV, gate 7 kV, anode 0 V. EL = 7 kV / 7 mm = 10 kV/cm;
+# drift = 9 kV / 828.8 mm = 109 V/cm. nexus does not derive the drift speed from the field:
+# drift_v stays at the KingCRAB default 1 mm/us (placeholder).
 # ----------------------------------------------------------------------------
 
 # VERBOSITY
@@ -32,7 +34,7 @@
 # Argon S1 yield: W_s ~ 51 eV/photon for alphas at ~1-2 bar (Saito et al. IEEE TNS 49 (2002) 1674 / 50 (2003) 2452). Replaces nexus default 25510/MeV (xenon placeholder).
 /Geometry/KingCRAB/sc_yield 19700 1/MeV
 /Geometry/KingCRAB/max_step_size 0.5 mm
-/Geometry/KingCRAB/EL_field_intensity 900 kV/m
+/Geometry/KingCRAB/EL_field_intensity 1000 kV/m
 
 # PMT MODE: no lens 1, mirrors, baffles, lens 2 or focal-scan cylinder.
 # Photons are recorded on the 1-inch plane II_ONE_INCH_SCORE and stopped there,

@@ -3,7 +3,9 @@
 # Po-210 at the needle tip (alpha at t=0), II (periscope) configuration.
 # The needle itself (127 mm, 0.7 mm diameter, field-ring index 16, phi 0) is
 # hard-coded in KingCRAB.cc; only per-run settings live in this macro.
-# Fields are set exactly as in KingCRAB_AlphaGen.config.mac.
+# Fields (2026-12-02): cathode 16 kV, gate 7 kV, anode 0 V. EL = 7 kV / 7 mm = 10 kV/cm;
+# drift = 9 kV / 828.8 mm = 109 V/cm. nexus does not derive the drift speed from the field:
+# drift_v stays at the KingCRAB default 1 mm/us (placeholder).
 # ----------------------------------------------------------------------------
 
 # VERBOSITY
@@ -33,7 +35,7 @@
 # Argon S1 yield: W_s ~ 51 eV/photon for alphas at ~1-2 bar (Saito et al. IEEE TNS 49 (2002) 1674 / 50 (2003) 2452). Replaces nexus default 25510/MeV (xenon placeholder).
 /Geometry/KingCRAB/sc_yield 19700 1/MeV
 /Geometry/KingCRAB/max_step_size 0.5 mm
-/Geometry/KingCRAB/EL_field_intensity 900 kV/m
+/Geometry/KingCRAB/EL_field_intensity 1000 kV/m
 
 # PERISCOPE MODE: lens 1, mirrors 1+2 (+baffles), lens 2; photons scored on the II photocathode plane.
 # Photons are recorded on II_PHOTOCATHODE_SCORE and stopped there,

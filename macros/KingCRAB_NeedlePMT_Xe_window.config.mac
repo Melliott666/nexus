@@ -1,0 +1,50 @@
+# ----------------------------------------------------------------------------
+# KingCRAB_NeedlePMT_Xe_window.config.mac  (2026-12-02): config 4 PMT version, xenon + CaF2 window
+# Pb-210 calibration source at the needle tip, PMT (direct-light) configuration.
+# The needle itself (127 mm, 0.7 mm diameter, field-ring index 16, phi 0) is
+# hard-coded in KingCRAB.cc; only per-run settings live in this macro.
+# Fields (2026-12-02): cathode 16 kV, gate 7 kV, anode 0 V. EL = 7 kV / 7 mm = 10 kV/cm;
+# drift = 9 kV / 828.8 mm = 109 V/cm. nexus does not derive the drift speed from the field:
+# drift_v stays at the KingCRAB default 1 mm/us (placeholder).
+# ----------------------------------------------------------------------------
+
+# VERBOSITY
+/run/verbose 0
+/event/verbose 0
+/tracking/verbose 0
+/process/em/verbose 0
+/process/had/verbose 0
+
+# GENERATION: Pb-210 nucleus 10 um beyond the needle tip. It decays at t = 0;
+# Bi-210 and Po-210 (the alpha) follow with their natural lifetimes.
+/Generator/IonGenerator/region NEEDLE_TIP
+/Generator/IonGenerator/atomic_number 84
+/Generator/IonGenerator/mass_number 210
+/Generator/IonGenerator/energy_level 0 MeV
+/Generator/IonGenerator/decay_at_time_zero true
+
+# Nexus Physics List (as KingCRAB_AlphaGen)
+/PhysicsList/Nexus/clustering           true
+/PhysicsList/Nexus/drift                true
+/PhysicsList/Nexus/electroluminescence  true
+
+# GEOMETRY (per-run settings only)
+/Geometry/KingCRAB/gastype xenon
+/Geometry/KingCRAB/gas_pressure 1 bar
+/Geometry/KingCRAB/max_step_size 0.5 mm
+/Geometry/KingCRAB/EL_field_intensity 1000 kV/m
+
+# PMT MODE: no lens 1, mirrors, baffles, lens 2 or focal-scan cylinder.
+# Photons are recorded on the 1-inch plane II_ONE_INCH_SCORE and stopped there,
+# so each photon is counted once.
+/Geometry/KingCRAB/direct_light_search true
+/Geometry/KingCRAB/window true
+/Actions/SaveAllSteppingAction/select_particle opticalphoton
+/Actions/SaveAllSteppingAction/select_volume II_ONE_INCH_SCORE
+/Actions/SaveAllSteppingAction/kill_after_selection true
+
+# PERSISTENCY
+/nexus/random_seed            2026116601
+/nexus/persistency/start_id   0
+/nexus/persistency/output_file KingCRAB_NeedlePMT_argon_1bar
+/nexus/persistency/save_particles true

@@ -95,7 +95,9 @@ namespace nexus {
         active_volume_gen_(nullptr),
         practice_track_(nullptr),
         // [local 2026-11-16] geometry is fixed in code, not set from macros:
-        fix_touching_volumes_(true),
+        // [local 2026-12-01] defaults match Morgan's KingCRAB branch (776a56e5); the Jaden-branch
+        // variants of each item can be switched back on from macros.
+        fix_touching_volumes_(false), wall_reflections_(false), mesh_t90_(false), ii_pc_surface_(false),
         // calibration needle: 127.0 mm long (5 in), 0.7 mm diameter, on field-ring index 16 (17th ring), azimuth 0
         needle_length_(127.0*mm), needle_radius_(0.35*mm), needle_phi_(0.*deg), needle_ring_(16),
         el_region_sd_(false),
@@ -134,8 +136,12 @@ namespace nexus {
         msg_->DeclareProperty("direct_light_search", direct_light_search_,
                               "Remove the periscope optics and score direct light in the II while retaining its endcap.");
 
+        msg_->DeclareProperty("fix_touching_volumes", fix_touching_volumes_, "Local: one steel envelope around GAS + 10 um EL-ring gaps (default false = separate touching steel parts, as on KingCRAB).");
+        msg_->DeclareProperty("wall_reflections", wall_reflections_, "Local: steel/copper surfaces use the reflective Steel()/Copper() tables (default false = NoRef, as on KingCRAB).");
+        msg_->DeclareProperty("mesh_t90", mesh_t90_, "Local: model meshes as thin 90%-transmission gas layers (default false = steel hex meshes, as on KingCRAB).");
+        msg_->DeclareProperty("ii_photocathode_surface", ii_pc_surface_, "Local: ideal absorbing skin surface on II_PHOTOCATHODE_SCORE (default false, as on KingCRAB).");
         msg_->DeclareProperty("el_region_sd", el_region_sd_, "Local: also record ionization hits in the EL gap and EL meshes.");
-        msg_->DeclareProperty("metal_vuv_reflectivity", metal_vuv_refl_, "Local: if >= 0, flat steel AND copper reflectivity for lambda <= 200 nm (Xe emission band). Default -1 = built-in tables (0.20 VUV).");
+        msg_->DeclareProperty("metal_vuv_reflectivity", metal_vuv_refl_, "Local: if >= 0, steel and copper use the reflective tables with a flat reflectivity for lambda <= 200 nm (implies wall_reflections). Default -1 = off.");
 
         msg_->DeclareProperty("drift_field_on", drift_field_on_, "Turn drift field on/off.");
 
@@ -205,13 +211,17 @@ namespace nexus {
         // --------------------------
         G4OpticalSurface* gas_steel_opsur = new G4OpticalSurface("GAS_STEEL_OPSURF", unified, ground, dielectric_metal);
         gas_steel_opsur->SetSigmaAlpha(0.0);
-        // gas_steel_opsur->SetMaterialPropertiesTable(opticalprops::NoRef()); // No Reflections
-        gas_steel_opsur->SetMaterialPropertiesTable(opticalprops::Steel()); // With Reflections (R=0.20 VUV, 75% spike)
+        // [local 2026-12-01] default NoRef as on KingCRAB; reflective tables only if wall_reflections or metal_vuv_reflectivity >= 0
+        const G4bool reflective_walls = wall_reflections_ || metal_vuv_refl_ >= 0.;
+        gas_steel_opsur->SetMaterialPropertiesTable(reflective_walls ? opticalprops::Steel() : opticalprops::NoRef());
 
         G4OpticalSurface* gas_copper_opsur = new G4OpticalSurface("GAS_COPPER_OPSURF", unified, ground, dielectric_metal);
         gas_copper_opsur->SetSigmaAlpha(0.0);
-        // gas_copper_opsur->SetMaterialPropertiesTable(opticalprops::NoRef()); // No Reflections
-        gas_copper_opsur->SetMaterialPropertiesTable(opticalprops::Copper()); // With Reflections (R=0.20 VUV, 75% spike)
+        gas_copper_opsur->SetMaterialPropertiesTable(reflective_walls ? opticalprops::Copper() : opticalprops::NoRef());
+        G4cout << "[KingCRAB] steel/copper walls: " << (reflective_walls ? "reflective" : "NoRef (KingCRAB default)")
+               << ", meshes: " << (mesh_t90_ ? "T90 effective" : "steel hex (KingCRAB default)")
+               << ", touching-volume fix: " << (fix_touching_volumes_ ? "on" : "off (KingCRAB default)")
+               << ", II photocathode surface: " << (ii_pc_surface_ ? "on" : "off (KingCRAB default)") << G4endl;
 
         // [local 2026-11-12] metal_vuv_reflectivity: override the steel AND copper reflectivity over the whole Xe
         // emission band (lambda <= 200 nm) with one flat value. Visible part of the tables, the 75% specular spike /
@@ -494,10 +504,24 @@ namespace nexus {
         // The detailed daughter-hole construction made every photon encounter
         // the opaque steel mother before reaching a hole. Use a thin effective
         // mesh material calibrated to 90% normal-incidence transmission.
-        G4Tubs* grid_solid = new G4Tubs("EL_GRID_T90", 0., EL_ring_OD/2.0,
-                                        mesh_thick/2., 0., twopi);
-        G4LogicalVolume* EL_grid_logic =
-            new G4LogicalVolume(grid_solid, MESH_GAS, "EL_GRID_T90");
+        // [local 2026-12-01] default (mesh_t90 false) restores the steel hex mesh exactly as on KingCRAB.
+        G4double EL_mesh_diam = 2.5*mm;
+        G4double hex_circumradius = EL_mesh_diam/std::sqrt(3)*mm;
+        G4LogicalVolume* EL_grid_logic = nullptr;
+        G4LogicalVolume* EL_hex_logic  = nullptr;
+        if (mesh_t90_) {
+            G4Tubs* grid_solid = new G4Tubs("EL_GRID_T90", 0., EL_ring_OD/2.0,
+                                            mesh_thick/2., 0., twopi);
+            EL_grid_logic = new G4LogicalVolume(grid_solid, MESH_GAS, "EL_GRID_T90");
+        } else {
+            G4int n_hex = (G4int) ((EL_ring_ID/2.0) / hex_circumradius);
+            G4Tubs* grid_solid = new G4Tubs("EL_GRID", 0., EL_ring_OD/2.0 , mesh_thick/2., 0., twopi);
+            EL_grid_logic = new G4LogicalVolume(grid_solid, Steel, "EL_GRID");
+            G4ExtrudedSolid* hex_prism = CreateHexagon(mesh_thick/2.0, hex_circumradius);
+            EL_hex_logic  = new G4LogicalVolume(hex_prism, GAS, "MESH_HEX_GAS");
+            PlaceHexagons(n_hex, EL_mesh_diam, mesh_thick, EL_grid_logic, EL_hex_logic, EL_ring_ID);
+            new G4LogicalSkinSurface("GAS_EL_MESH_OPSURF", EL_grid_logic, gas_steel_opsur);
+        }
 
         CLHEP::HepRotationZ Roty(15*deg);
         G4RotationMatrix* pRot = new G4RotationMatrix();
@@ -579,10 +603,10 @@ namespace nexus {
         // EL Mesh Placements
         // --------------------------
         new G4PVPlacement(0, G4ThreeVector(0., 0., z_anode_mesh),
-                          EL_grid_logic, "EL_MESH_ANODE_T90",
+                          EL_grid_logic, mesh_t90_ ? "EL_MESH_ANODE_T90" : "EL_MESH_ANODE",
                           gas_logic, false, 0, false);
         new G4PVPlacement(pRot, G4ThreeVector(0., 0., z_gate_mesh),
-                          EL_grid_logic, "EL_MESH_GATE_T90",
+                          EL_grid_logic, mesh_t90_ ? "EL_MESH_GATE_T90" : "EL_MESH_GATE",
                           gas_logic, false, 1, false);
 
 
@@ -611,15 +635,24 @@ namespace nexus {
 
         new G4PVPlacement(0, G4ThreeVector(0., 0., z_cathode_ring), cathode_logic, "CATHODE_RING", gas_logic, false, 0, true);
 
-        G4Tubs* cathode_grid_solid =
-            new G4Tubs("CATHODE_GRID_T90", 0., cathode_ring_OD/2.0,
-                       mesh_thick/2., 0, twopi);
-        G4LogicalVolume* cathode_grid_logic =
-            new G4LogicalVolume(cathode_grid_solid, MESH_GAS,
-                                "CATHODE_GRID_T90");
+        G4LogicalVolume* cathode_grid_logic = nullptr;
+        if (mesh_t90_) {
+            G4Tubs* cathode_grid_solid =
+                new G4Tubs("CATHODE_GRID_T90", 0., cathode_ring_OD/2.0,
+                           mesh_thick/2., 0, twopi);
+            cathode_grid_logic =
+                new G4LogicalVolume(cathode_grid_solid, MESH_GAS,
+                                    "CATHODE_GRID_T90");
+        } else {
+            G4int n_hex_cathode = (G4int)((cathode_ring_ID/2.0) / hex_circumradius);
+            G4Tubs* cathode_grid_solid = new G4Tubs("CATHODE_GRID", 0., cathode_ring_OD/2.0, mesh_thick/2., 0, twopi);
+            cathode_grid_logic = new G4LogicalVolume(cathode_grid_solid, Steel, "CATHODE_GRID");
+            PlaceHexagons(n_hex_cathode, EL_mesh_diam, mesh_thick, cathode_grid_logic, EL_hex_logic, cathode_ring_ID);
+            new G4LogicalSkinSurface("GAS_CATHODE_MESH_OPSURF", cathode_grid_logic, gas_steel_opsur);
+        }
 
         new G4PVPlacement(0, G4ThreeVector(0., 0., z_cathode_mesh),
-                          cathode_grid_logic, "CATHODE_MESH_T90",
+                          cathode_grid_logic, mesh_t90_ ? "CATHODE_MESH_T90" : "CATHODE_MESH",
                           gas_logic, false, 0, false);
 
 
@@ -927,9 +960,10 @@ namespace nexus {
             "II_PHOTOCATHODE_DETECT", unified, polished, dielectric_metal);
         ii_photocathode_surface->SetMaterialPropertiesTable(
             ii_photocathode_mpt);
-        new G4LogicalSkinSurface(
-            "II_PHOTOCATHODE_DETECT_SKIN", ii_score_logic,
-            ii_photocathode_surface);
+        if (ii_pc_surface_)   // [local 2026-12-01] off by default, as on KingCRAB
+            new G4LogicalSkinSurface(
+                "II_PHOTOCATHODE_DETECT_SKIN", ii_score_logic,
+                ii_photocathode_surface);
         G4double ii_score_zpos = image_intensifier_zpos
                                - image_intensifier_thick/2.0
                                - ii_score_thick/2.0;
